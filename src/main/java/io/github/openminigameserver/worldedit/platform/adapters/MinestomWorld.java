@@ -20,10 +20,8 @@ import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockState;
 import com.sk89q.worldedit.world.block.BlockStateHolder;
 import net.minestom.server.coordinate.Vec;
+import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.Instance;
-import net.minestom.server.instance.InstanceContainer;
-import net.minestom.server.utils.chunk.ChunkUtils;
-import net.minestom.server.world.DimensionType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,7 +39,7 @@ public final class MinestomWorld extends AbstractWorld {
 
     public MinestomWorld(@NotNull Instance world) {
         this.worldRef = new WeakReference<>(world);
-        this.nativeAccess = new MinestomWorldNativeAccess(this.worldRef, this.getWorld() instanceof InstanceContainer);
+        this.nativeAccess = new MinestomWorldNativeAccess(this.worldRef);
     }
 
     @NotNull
@@ -61,14 +59,12 @@ public final class MinestomWorld extends AbstractWorld {
 
     @Override
     public int getMinY() {
-        DimensionType dimensionType = getWorld().getDimensionType();
-        return dimensionType.getMinY();
+        return getWorld().getCachedDimensionType().minY();
     }
 
     @Override
     public int getMaxY() {
-        DimensionType dimensionType = getWorld().getDimensionType();
-        return dimensionType.getMinY() + dimensionType.getHeight();
+        return getWorld().getCachedDimensionType().minY() + getWorld().getCachedDimensionType().height();
     }
 
     @NotNull
@@ -85,23 +81,22 @@ public final class MinestomWorld extends AbstractWorld {
     }
 
     public void checkLoadedChunk(@NotNull BlockVector3 pt) {
-        int chunkX = ChunkUtils.getChunkCoordinate(pt.getX());
-        int chunkZ = ChunkUtils.getChunkCoordinate(pt.getZ());
+        int chunkX = pt.getX() >> 4;
+        int chunkZ = pt.getZ() >> 4;
         if (this.getWorld().getChunk(chunkX, chunkZ) == null) {
             final CountDownLatch latch = new CountDownLatch(1);
             this.getWorld().loadChunk(chunkX, chunkZ).thenAccept(chunk -> latch.countDown());
             try {
                 latch.await();
-            } catch(InterruptedException e) {
-                e.printStackTrace();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         }
-
     }
 
     public BlockState getBlock(@NotNull BlockVector3 position) {
         this.checkLoadedChunk(position);
-        short stateId = this.getWorld().getBlock(MinestomAdapter.INSTANCE.asBlockPosition(position)).stateId();
+        int stateId = this.getWorld().getBlock(MinestomAdapter.INSTANCE.asBlockPosition(position)).stateId();
         return BlockStateIdAccess.getBlockStateById(stateId);
     }
 
@@ -131,7 +126,7 @@ public final class MinestomWorld extends AbstractWorld {
 
     @NotNull
     public String getId() {
-        return this.getWorld().getUniqueId().toString();
+        return this.getWorld().getUuid().toString();
     }
 
     @NotNull
@@ -169,8 +164,8 @@ public final class MinestomWorld extends AbstractWorld {
 
     @Override
     public boolean equals(Object o) {
-        if(this == o) return true;
-        if(o == null || getClass() != o.getClass()) return false;
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
         MinestomWorld that = (MinestomWorld) o;
         return Objects.equals(this.worldRef.get(), that.worldRef.get());
     }
@@ -179,5 +174,4 @@ public final class MinestomWorld extends AbstractWorld {
     public int hashCode() {
         return Objects.hash(this.worldRef.get());
     }
-
 }

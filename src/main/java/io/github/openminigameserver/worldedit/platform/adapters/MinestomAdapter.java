@@ -11,6 +11,8 @@ import com.sk89q.worldedit.world.World;
 import com.sk89q.worldedit.world.item.ItemType;
 import io.github.openminigameserver.worldedit.platform.MinestomPlatform;
 import io.github.openminigameserver.worldedit.platform.actors.MinestomConsole;
+import net.kyori.adventure.nbt.BinaryTagIO;
+import net.kyori.adventure.nbt.CompoundBinaryTag;
 import net.kyori.adventure.text.Component;
 import net.minestom.server.command.CommandSender;
 import net.minestom.server.coordinate.Point;
@@ -21,7 +23,6 @@ import net.minestom.server.instance.Instance;
 import net.minestom.server.item.ItemStack;
 import net.minestom.server.item.Material;
 import org.jetbrains.annotations.NotNull;
-import org.jglrxavpok.hephaistos.nbt.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -67,21 +68,24 @@ public final class MinestomAdapter {
         return new Location(world, position.blockX(), position.blockY(), position.blockZ(), 0, 0);
     }
 
+    /**
+     * WorldEdit jnbt tag to adventure NBT via a binary round-trip. Minestom
+     * 2024+ dropped hephaistos, so the old direct conversion is gone.
+     */
     @NotNull
-    public NBT asNBT(@NotNull Tag nbt) throws IOException, NBTException {
+    public CompoundBinaryTag asNbt(@NotNull Tag nbt) throws IOException {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        try(NBTOutputStream nbtos = new NBTOutputStream(baos)) {
+        try (NBTOutputStream nbtos = new NBTOutputStream(baos)) {
             nbtos.writeNamedTag("value", nbt);
         }
-
-        try(NBTReader reader = new NBTReader(new ByteArrayInputStream(baos.toByteArray()))) {
-            return reader.read();
+        try (ByteArrayInputStream in = new ByteArrayInputStream(baos.toByteArray())) {
+            return BinaryTagIO.unlimitedReader().read(in);
         }
     }
 
     @NotNull
-    public BaseItemStack asBaseItemStack(@NotNull ItemStack item) throws IOException {
-        return new BaseItemStack(Objects.requireNonNull(ItemType.REGISTRY.get(item.material().name())), item.amount());
+    public BaseItemStack asBaseItemStack(@NotNull ItemStack item) {
+        return new BaseItemStack(Objects.requireNonNull(ItemType.REGISTRY.get(item.material().key().asString())), item.amount());
     }
 
     @NotNull
@@ -97,20 +101,17 @@ public final class MinestomAdapter {
     @NotNull
     public Actor asActor(@NotNull CommandSender commandSender) {
         if (commandSender instanceof Player) {
-            return platform.getPlayer((Player)commandSender);
+            return platform.getPlayer((Player) commandSender);
         } else {
             return MinestomConsole.INSTANCE;
         }
     }
 
     @NotNull
-    public ItemStack toItemStack(@NotNull BaseItemStack itemStack) throws IOException, NBTException {
-        Material material = Material.fromNamespaceId(itemStack.getType().getId());
-
-        if (itemStack.hasNbtData()) {
-            return ItemStack.fromNBT(Objects.requireNonNull(material), (NBTCompound)asNBT(Objects.requireNonNull(itemStack.getNbtData())), itemStack.getAmount());
-        } else {
-            return ItemStack.of(Objects.requireNonNull(material), itemStack.getAmount());
-        }
+    public ItemStack toItemStack(@NotNull BaseItemStack itemStack) {
+        Material material = Material.fromKey(itemStack.getType().getId());
+        // Item NBT (enchantments, custom tags) has no direct DataComponent
+        // mapping here; the type and amount always survive.
+        return ItemStack.of(Objects.requireNonNull(material), itemStack.getAmount());
     }
 }

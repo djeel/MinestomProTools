@@ -19,7 +19,14 @@ import java.util.Locale;
 import java.util.UUID;
 
 public final class MinestomConsole extends AbstractNonPlayerActor {
-    private static final ConsoleSender consoleSender = MinecraftServer.getCommandManager().getConsoleSender();
+    private static volatile ConsoleSender consoleSender;
+
+    private static ConsoleSender console() {
+        if (consoleSender == null) {
+            consoleSender = MinecraftServer.getCommandManager().getConsoleSender();
+        }
+        return consoleSender;
+    }
     private static final UUID emptyUUID = new UUID(0L, 0L);
     private static final Gson gson = GsonComponentSerializer.populate(new GsonBuilder()).create();
     public static final MinestomConsole INSTANCE = new MinestomConsole();
@@ -71,7 +78,7 @@ public final class MinestomConsole extends AbstractNonPlayerActor {
     public void print(@NotNull Component component) {
         final Component newComponent = WorldEditText.format(component, this.getLocale());
 
-        consoleSender.sendMessage(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().deserialize(
+        console().sendMessage(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().deserialize(
                 MinestomConsole.INSTANCE.getGson().toJsonTree(newComponent).getAsJsonObject().toString())
         );
     }

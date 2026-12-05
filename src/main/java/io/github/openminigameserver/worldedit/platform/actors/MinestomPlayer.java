@@ -22,12 +22,13 @@ import io.github.openminigameserver.worldedit.platform.adapters.MinestomAdapter;
 import io.github.openminigameserver.worldedit.platform.adapters.MinestomPermissionProvider;
 import io.github.openminigameserver.worldedit.platform.misc.SessionKeyImpl;
 import net.minestom.server.coordinate.Pos;
+import net.minestom.server.entity.EquipmentSlot;
 import net.minestom.server.entity.Player;
+import net.minestom.server.entity.PlayerHand;
+import net.minestom.server.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.jglrxavpok.hephaistos.nbt.NBTException;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.UUID;
@@ -141,18 +142,18 @@ public final class MinestomPlayer extends AbstractPlayerActor {
 
     @NotNull
     public BaseItemStack getItemInHand(@Nullable HandSide handSide) {
-        try {
-            return MinestomAdapter.INSTANCE.asBaseItemStack(player.getItemInHand(handSide == HandSide.MAIN_HAND ? Player.Hand.MAIN : Player.Hand.OFF));
-        } catch(IOException e) {
-            return new BaseItemStack(ItemType.REGISTRY.get("minecraft:air"));
-        }
+        PlayerHand hand = handSide == HandSide.MAIN_HAND ? PlayerHand.MAIN : PlayerHand.OFF;
+        return MinestomAdapter.INSTANCE.asBaseItemStack(player.getEquipment(hand == PlayerHand.MAIN ? EquipmentSlot.MAIN_HAND : EquipmentSlot.OFF_HAND));
     }
 
     public void giveItem(@NotNull BaseItemStack itemStack) {
-        try {
-            this.player.getInventory().addItemStack(MinestomAdapter.INSTANCE.toItemStack(itemStack));
-        } catch(IOException | NBTException e) {
-            e.printStackTrace();
+        ItemStack stack = MinestomAdapter.INSTANCE.toItemStack(itemStack);
+        var inventory = this.player.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            if (inventory.getItemStack(slot).isAir()) {
+                inventory.setItemStack(slot, stack);
+                return;
+            }
         }
     }
 

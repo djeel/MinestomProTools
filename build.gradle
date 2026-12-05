@@ -1,77 +1,41 @@
-buildscript {
-	repositories {
-		jcenter()
-		mavenCentral()
-		maven {
-			name 'JitPack'
-			url 'https://jitpack.io'
-		}
-	}
-	dependencies {
-		classpath 'com.github.jengelman.gradle.plugins:shadow:6.1.0'
-		classpath 'com.github.IntellectualSites.FastAsyncWorldEdit:ap:1.16-462'
-	}
-}
-
 plugins {
-    id("maven-publish")
+    id 'java-library'
 }
 
-apply plugin: 'java-library'
-apply plugin: 'java'
-apply plugin: 'com.github.johnrengelman.shadow'
+group = 'io.github.djeel'
+version = '1.0.0-minestom2026.07'
 
-compileJava   {
-	sourceCompatibility = targetCompatibility = JavaVersion.VERSION_17
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
 }
 
 repositories {
-	mavenCentral()
-	maven { url 'https://repo.spongepowered.org/maven' }
-	maven { url 'https://jitpack.io' }
-	maven { url = "https://maven.enginehub.org/repo/" }
-
-
-	//maven { url 'https://nexus.byteandbit.cloud/repository/maven-releases/' }
-	maven { url 'https://repo.spongepowered.org/repository/maven-public/' }
-	/*maven {
-		name = "byteandbit"
-		url = uri("https://nexus.byteandbit.cloud/repository/maven-private/")
-		credentials(PasswordCredentials)
-		authentication {
-			basic(BasicAuthentication)
-		}
-	}*/
+    mavenCentral()
+    maven { url = 'https://maven.enginehub.org/repo/' }
+    maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+    maven { url = 'https://jitpack.io' }
 }
-
-
-
-def jarFile = layout.buildDirectory.file('libs/World-Edit.jar')
-def jarArtifact = artifacts.add('archives', jarFile.get().asFile) {
-    type 'jar'
-    builtBy 'jar'
-}
-
-
 
 dependencies {
-	compileOnly 'com.github.Minestom:Minestom:3ca74e00fa'
-	//compileOnly("net.pixelravens:PixelLib:b114")
-	compileOnly('com.google.guava:guava:31.1-jre')
-	compileOnly("com.sk89q.worldedit:worldedit-core:7.2.12")
-	compileOnly('org.spongepowered:configurate-yaml:4.1.2');
-	compileOnly 'com.github.HypeJet:HypeStom-Kt:7f6eaccd14'
+    compileOnly 'net.minestom:minestom:2026.07.12-26.2'
+    implementation 'com.sk89q.worldedit:worldedit-core:7.2.12'
+    implementation 'com.google.guava:guava:31.1-jre'
+    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation 'org.jetbrains:annotations:26.0.2'
+
+    testImplementation 'net.minestom:minestom:2026.07.12-26.2'
+    testImplementation(platform('org.junit:junit-bom:6.0.0'))
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-shadowJar {
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
-build.dependsOn shadowJar
-
-compileJava.options.encoding = 'UTF-8'
-
-java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(17)
-	}
+tasks.test {
+    useJUnitPlatform()
+    systemProperty('minestom.inside-test', 'true')
 }

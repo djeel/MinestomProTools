@@ -7,28 +7,34 @@ import com.sk89q.worldedit.world.block.BlockState;
 import net.minestom.server.coordinate.Vec;
 import net.minestom.server.instance.Chunk;
 import net.minestom.server.instance.Instance;
-import net.minestom.server.instance.batch.AbsoluteBlockBatch;
 import net.minestom.server.instance.block.Block;
-import net.minestom.server.network.packet.server.play.BlockChangePacket;
-import net.minestom.server.utils.chunk.ChunkUtils;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
-public final class MinestomWorldNativeAccess implements WorldNativeAccess<Chunk, Short, Vec> {
+/**
+ * WorldNativeAccess over modern Minestom state ids (int). Writes are staged
+ * in a small batch and applied to the instance on {@link #flush()}, which
+ * propagates block updates to viewers; reads go straight to the instance.
+ */
+public final class MinestomWorldNativeAccess implements WorldNativeAccess<Chunk, Integer, Vec> {
+
     private final WeakReference<Instance> worldRef;
-    private AbsoluteBlockBatch currentBlockBatch;
-    private final boolean useBlockBatch;
+    private final List<Staged> staged = new ArrayList<>();
+
+    private record Staged(int x, int y, int z, Block block) {
+    }
 
     private Instance getWorld() {
         Instance instance = this.worldRef.get();
         if (instance != null) {
             return instance;
-        } else {
-            throw new RuntimeException("World is unloaded");
         }
+        throw new RuntimeException("World is unloaded");
     }
 
     @Nullable
@@ -37,41 +43,33 @@ public final class MinestomWorldNativeAccess implements WorldNativeAccess<Chunk,
     }
 
     @NotNull
-    public Short toNative(@NotNull BlockState state) {
-        return (short) BlockStateIdAccess.getBlockStateId(state);
+    public Integer toNative(@NotNull BlockState state) {
+        return BlockStateIdAccess.getBlockStateId(state);
     }
 
     @NotNull
-    public Short getBlockState(@NotNull Chunk chunk, @NotNull Vec position) {
-        int sectionY = ChunkUtils.getChunkCoordinate(position.blockY());
+    public Integer getBlockState(@NotNull Chunk chunk, @NotNull Vec position) {
+        int sectionY = position.blockY() >> 4;
         if (sectionY < chunk.getMinSection() || sectionY > chunk.getMaxSection()) {
             return 0;
         }
-
         return chunk.getBlock(position.blockX(), position.blockY(), position.blockZ()).stateId();
     }
 
     @NotNull
-    public Short setBlockState(@NotNull Chunk chunk, @NotNull Vec position, Short state) {
-        int sectionY = ChunkUtils.getChunkCoordinate(position.blockY());
+    public Integer setBlockState(@NotNull Chunk chunk, @NotNull Vec position, Integer state) {
+        int sectionY = position.blockY() >> 4;
         if (sectionY < chunk.getMinSection() || sectionY > chunk.getMaxSection()) {
             return 0;
         }
-
-        if (useBlockBatch) {
-            if (currentBlockBatch == null) currentBlockBatch = new AbsoluteBlockBatch();
-            currentBlockBatch.setBlock(position, Objects.requireNonNull(Block.fromStateId(state)));
-        } else {
-            // Cannot place block in a read-only chunk
-            if (chunk.isReadOnly()) {
-                return 0;
-            }
-
-            // Set the block
-            chunk.setBlock(position.blockX(), position.blockY(), position.blockZ(), Objects.requireNonNull(Block.fromStateId(state)));
-            chunk.sendPacketToViewers(new BlockChangePacket(position, state));
+        if (chunk.isReadOnly()) {
+            return 0;
         }
-
+        Block block = Block.fromStateId(state);
+        if (block == null) {
+            return 0;
+        }
+        staged.add(new Staged(position.blockX(), position.blockY(), position.blockZ(), block));
         return state;
     }
 
@@ -81,7 +79,7 @@ public final class MinestomWorldNativeAccess implements WorldNativeAccess<Chunk,
     }
 
     @NotNull
-    public Short getValidBlockForPosition(Short block, @Nullable Vec position) {
+    public Integer getValidBlockForPosition(Integer block, @Nullable Vec position) {
         return block;
     }
 
@@ -92,7 +90,8 @@ public final class MinestomWorldNativeAccess implements WorldNativeAccess<Chunk,
         return false;
     }
 
-    public void notifyBlockUpdate(Chunk chunk, @Nullable Vec position, @Nullable Short oldState, @Nullable Short newState) {
+    public void notifyBlockUpdate(Chunk chunk, @Nullable Vec position, @Nullable Integer oldState,
+            @Nullable Integer newState) {
     }
 
     public boolean isChunkTicking(@Nullable Chunk chunk) {
@@ -102,26 +101,34 @@ public final class MinestomWorldNativeAccess implements WorldNativeAccess<Chunk,
     public void markBlockChanged(Chunk chunk, @Nullable Vec position) {
     }
 
-    public void notifyNeighbors(@Nullable Vec pos, @Nullable Short oldState, @Nullable Short newState) {
+    public void notifyNeighbors(@Nullable Vec pos, @Nullable Integer oldState, @Nullable Integer newState) {
     }
 
-    public void updateNeighbors(@Nullable Vec pos, @Nullable Short oldState, @Nullable Short newState, int recursionLimit) {
+    public void updateNeighbors(@Nullable Vec pos, @Nullable Integer oldState, @Nullable Integer newState,
+            int recursionLimit) {
     }
 
-    public void onBlockStateChange(@Nullable Vec pos, @Nullable Short oldState, @Nullable Short newState) {
+    public void onBlockStateChange(@Nullable Vec pos, @Nullable Integer oldState, @Nullable Integer newState) {
     }
 
     public void flush() {
-        if (this.currentBlockBatch != null) {
-            this.currentBlockBatch.apply(Objects.requireNonNull(worldRef.get()), () -> {
-            });
-            this.currentBlockBatch = null;
+        if (staged.isEmpty()) {
+            return;
         }
+        Instance world = Objects.requireNonNull(worldRef.get(), "World is unloaded");
+        for (Staged entry : staged) {
+            world.setBlock(entry.x(), entry.y(), entry.z(), entry.block());
+        }
+        staged.clear();
     }
 
-    public MinestomWorldNativeAccess(@NotNull WeakReference<Instance> worldRef, boolean useBlockBatch) {
+    public MinestomWorldNativeAccess(@NotNull WeakReference<Instance> worldRef) {
         this.worldRef = worldRef;
-        this.useBlockBatch = useBlockBatch;
-        this.currentBlockBatch = null;
     }
+
+    /** Test hook: staged write count. */
+    int stagedCount() {
+        return staged.size();
+    }
+
 }

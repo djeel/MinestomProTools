@@ -18,7 +18,7 @@ import net.minestom.server.instance.Instance;
 import org.enginehub.piston.CommandManager;
 import io.github.openminigameserver.worldedit.platform.adapters.MinestomAdapter;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -62,7 +62,7 @@ public class MinestomPlatform extends AbstractPlatform implements MultiUserPlatf
 
     @Override
     public int getDataVersion() {
-        return Constants.DATA_VERSION_MC_1_18;
+        return Constants.DATA_VERSION_MC_1_19;
     }
 
     @Override
@@ -91,7 +91,7 @@ public class MinestomPlatform extends AbstractPlatform implements MultiUserPlatf
     public void setGameHooksEnabled(boolean enabled) {
         WorldEdit we = WorldEdit.getInstance();
 
-        WorldEditListener.register(minestomWorldEdit.getEventNode(), this, we);
+        WorldEditListener.register(minestomWorldEdit.eventNode(), this, we);
     }
 
     @Override

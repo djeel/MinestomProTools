@@ -29,13 +29,13 @@ public final class MinestomBlockRegistry extends BundledBlockRegistry {
 
     static {
         for(Block block : Block.values()) {
-            blockMap.put(block.name(), block);
+            blockMap.put(block.key().asString(), block);
         }
         for(short id=0; id<Short.MAX_VALUE; id++) {
             Block block = Block.fromStateId(id);
 
             if(block != null) {
-                blockAlternativesMap.computeIfAbsent(block.name(), k->new ArrayList<>())
+                blockAlternativesMap.computeIfAbsent(block.key().asString(), k->new ArrayList<>())
                         .add(block);
             }
         }

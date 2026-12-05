@@ -1,4 +1,1 @@
-/*include ':gauntlet'
-project(':gauntlet').projectDir = new File('../Gauntlet')
-include ':acf-minestom'
-project(':acf-minestom').projectDir = new File('../acf-minestom')*/
+rootProject.name = "MinestomProTools"
